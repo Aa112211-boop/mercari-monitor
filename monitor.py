@@ -6,7 +6,9 @@ from pathlib import Path
 import httpx
 from mercapi import Mercapi
 
-KEYWORD = os.environ.get("MERCARI_KEYWORD", "你的关键词")
+raw_keywords = os.environ.get("MERCARI_KEYWORD", "你的关键词")
+# 支持英文逗号、中文逗号分隔
+KEYWORDS = [k.strip() for k in raw_keywords.replace("，", ",").split(",") if k.strip()]
 PRICE_MAX = int(os.environ.get("MERCARI_PRICE_MAX", "3000"))
 SPT = os.environ["WXPUSHER_SPT"]
 SEEN_FILE = Path("seen_ids.json")
@@ -42,27 +44,43 @@ def notify(name: str, price: int, url: str):
 async def main():
     seen = load_seen()
     m = Mercapi()
-
-    results = await m.search(
-        KEYWORD,
-        price_max=PRICE_MAX,
-        sort="created_time",
-    )
-
     notified = 0
-    for item in results.items:
-        if item.id in seen:
-            continue
-        if item.price is None or item.price > PRICE_MAX:
+    total_found = 0
+
+    for kw in KEYWORDS:
+        try:
+            try:
+                results = await m.search(
+                    kw,
+                    price_max=PRICE_MAX,
+                    sort="created_time",
+                )
+            except TypeError:
+                # 兼容 mercapi 某些版本不支持参数的情况
+                results = await m.search(kw)
+        except Exception as e:
+            print(f"搜索 [{kw}] 失败: {e}")
+            await asyncio.sleep(2)
             continue
 
-        url = f"https://jp.mercari.com/item/{item.id}"
-        notify(item.name, item.price, url)
-        seen.add(item.id)
-        notified += 1
+        total_found += len(results.items)
+
+        for item in results.items:
+            if item.id in seen:
+                continue
+            if item.price is None or item.price > PRICE_MAX:
+                continue
+
+            url = f"https://jp.mercari.com/item/{item.id}"
+            notify(item.name, item.price, url)
+            seen.add(item.id)
+            notified += 1
+
+        # 每个词之间停 2 秒，降低被 Mercari 风控的概率
+        await asyncio.sleep(2)
 
     save_seen(seen)
-    print(f"检查完成：发现 {len(results.items)} 条，新通知 {notified} 条")
+    print(f"检查完成：共 {len(KEYWORDS)} 个词，发现 {total_found} 条，新通知 {notified} 条")
 
 
 if __name__ == "__main__":
