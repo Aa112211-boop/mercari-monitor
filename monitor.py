@@ -6,16 +6,14 @@ from pathlib import Path
 import httpx
 from mercapi import Mercapi
 
-# 👇 直接在这里改你要监控的词和各自价格上限（单位：日元）
+# 👇 直接在这里修改你要监控的关键词和价格上限（单位：日元）
 TARGETS = [
     ("关键词1", 2000),
     ("关键词2", 1500),
     ("关键词3", 3000),
 ]
 
-# 优先从 GitHub Secret 读取；如果 Secret 也没配成功，可以先把下面的默认值改成你的 SPT
 SPT = os.environ.get("WXPUSHER_SPT", "").strip() or "这里填SPT_xxx"
-
 SEEN_FILE = Path("seen_ids.json")
 
 
@@ -71,14 +69,15 @@ async def main():
         kw_notified = 0
 
         for item in results.items:
-            if item.id in seen:
+            # ✅ 关键修复：将 item.id 改为 item.id_
+            if item.id_ in seen:
                 continue
             if item.price is None or item.price > limit:
                 continue
 
-            url = f"https://jp.mercari.com/item/{item.id}"
+            url = f"https://jp.mercari.com/item/{item.id_}"
             notify(item.name, item.price, url, kw, limit)
-            seen.add(item.id)
+            seen.add(item.id_)
             notified += 1
             kw_notified += 1
 
