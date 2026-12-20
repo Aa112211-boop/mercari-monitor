@@ -6,31 +6,17 @@ from pathlib import Path
 import httpx
 from mercapi import Mercapi
 
-raw_targets = os.environ.get("MERCARI_KEYWORD", "你的关键词:3000")
-default_max = int(os.environ.get("MERCARI_PRICE_MAX", "3000"))
-SPT = os.environ["WXPUSHER_SPT"]
+# 👇 直接在这里改你要监控的词和各自价格上限（单位：日元）
+TARGETS = [
+    ("关键词1", 2000),
+    ("关键词2", 1500),
+    ("关键词3", 3000),
+]
+
+# 优先从 GitHub Secret 读取；如果 Secret 也没配成功，可以先把下面的默认值改成你的 SPT
+SPT = os.environ.get("WXPUSHER_SPT", "").strip() or "这里填SPT_xxx"
+
 SEEN_FILE = Path("seen_ids.json")
-
-
-def parse_targets(raw: str):
-    """解析 '词1:1000,词2:3000,词3' -> [(词1, 1000), (词2, 3000), (词3, default)]"""
-    targets = []
-    for part in raw.replace("，", ",").split(","):
-        part = part.strip()
-        if not part:
-            continue
-        if ":" in part or "：" in part:
-            kw, p = part.replace("：", ":").rsplit(":", 1)
-            kw = kw.strip()
-            try:
-                limit = int(p.strip())
-            except ValueError:
-                limit = default_max
-        else:
-            kw, limit = part, default_max
-        if kw:
-            targets.append((kw, limit))
-    return targets
 
 
 def load_seen() -> set:
@@ -62,12 +48,11 @@ def notify(name: str, price: int, url: str, keyword: str, limit: int):
 
 async def main():
     seen = load_seen()
-    targets = parse_targets(raw_targets)
     m = Mercapi()
     notified = 0
     total_found = 0
 
-    for kw, limit in targets:
+    for kw, limit in TARGETS:
         try:
             try:
                 results = await m.search(
@@ -101,7 +86,7 @@ async def main():
         await asyncio.sleep(2)
 
     save_seen(seen)
-    print(f"检查完成：共 {len(targets)} 个词，发现 {total_found} 条，新通知 {notified} 条")
+    print(f"检查完成：共 {len(TARGETS)} 个词，发现 {total_found} 条，新通知 {notified} 条")
 
 
 if __name__ == "__main__":
